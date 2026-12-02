@@ -37,9 +37,9 @@ import { useToast } from '@/hooks/use-toast'
 import { CHANNELS, Channel, DailySale } from '@/types'
 import { useAuth } from '@/hooks/use-auth'
 
-// Período: janeiro a outubro de 2026 (inclui setembro e meses correntes).
+// Período: janeiro a novembro de 2026 (inclui os meses fechados e o mês corrente).
 const START_DATE = '2026-01-01'
-const END_DATE = '2026-10-31'
+const END_DATE = '2026-11-30'
 
 // Lista canônica de meses do período de 2026 (exibidos no eixo X e na tabela).
 const MONTHS = [
@@ -53,6 +53,7 @@ const MONTHS = [
   { key: '2026-08', label: 'Ago' },
   { key: '2026-09', label: 'Set' },
   { key: '2026-10', label: 'Out' },
+  { key: '2026-11', label: 'Nov' },
 ]
 
 const CHANNEL_COLORS: Record<Channel, string> = {
@@ -243,8 +244,8 @@ export default function Historico() {
   const selectAll = () => setSelectedChannels(new Set(CHANNELS as readonly Channel[]))
   const clearAll = () => setSelectedChannels(new Set())
 
-  // Dispara a sincronização em massa de 2026 (jan a out) no backend.
-  const handleSync2026 = async (periodStart = '2026-01-01', periodEnd = '2026-09-30') => {
+  // Dispara a sincronização em massa de 2026 (jan a nov) no backend.
+  const handleSync2026 = async (periodStart = '2026-01-01', periodEnd = '2026-11-30') => {
     setSyncing(true)
     try {
       const result = await syncSaiposAll2026(periodStart, periodEnd)
@@ -278,7 +279,7 @@ export default function Historico() {
       if (status === 504) {
         title = 'Timeout / API demorou para responder'
         message =
-          'A API do Saipos demorou demais para responder ao processar o período. Tente novamente ou selecione sincronizar apenas Setembro.'
+          'A API do Saipos demorou demais para responder ao processar o período. Tente novamente ou selecione sincronizar um único mês.'
       } else if (status === 0 || status === 503) {
         title = 'Erro de conexão com a Saipos'
       }
@@ -304,13 +305,13 @@ export default function Historico() {
           <h2 className="text-2xl font-bold tracking-tight">Histórico 2026</h2>
           <p className="text-muted-foreground text-sm flex items-center gap-1.5">
             <CalendarRange className="h-3.5 w-3.5" />
-            Evolução do faturamento por canal — janeiro a outubro de 2026
+            Evolução do faturamento por canal — janeiro a novembro de 2026
           </p>
         </div>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              onClick={() => handleSync2026('2026-09-01', '2026-09-30')}
+              onClick={() => handleSync2026('2026-10-01', '2026-11-30')}
               disabled={syncing}
               variant="outline"
             >
@@ -319,10 +320,10 @@ export default function Historico() {
               ) : (
                 <RefreshCw className="mr-2 h-4 w-4" />
               )}
-              Sincronizar Setembro
+              Sincronizar Out–Nov
             </Button>
             <Button
-              onClick={() => handleSync2026('2026-01-01', '2026-09-30')}
+              onClick={() => handleSync2026('2026-01-01', '2026-11-30')}
               disabled={syncing}
               variant="default"
             >
@@ -334,7 +335,7 @@ export default function Historico() {
               ) : (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  Sincronizar Jan–Set 2026
+                  Sincronizar Jan–Nov 2026
                 </>
               )}
             </Button>
@@ -397,7 +398,7 @@ export default function Historico() {
               Evolução do Faturamento por Canal
             </CardTitle>
             <CardDescription className="text-xs">
-              Faturamento mensal de cada canal de venda (jan–out 2026)
+              Faturamento mensal de cada canal de venda (jan–nov 2026)
             </CardDescription>
           </CardHeader>
           <CardContent className="h-[380px]">
@@ -460,7 +461,7 @@ export default function Historico() {
                 Evolução de Pedidos por Canal
               </CardTitle>
               <CardDescription className="text-xs">
-                Total de pedidos mensais em cada canal de venda (jan–out 2026)
+                Total de pedidos mensais em cada canal de venda (jan–nov 2026)
               </CardDescription>
             </CardHeader>
             <CardContent className="h-[340px]">
@@ -516,7 +517,7 @@ export default function Historico() {
                 Evolução do Ticket Médio por Canal
               </CardTitle>
               <CardDescription className="text-xs">
-                Ticket médio mensal (Faturamento / Pedidos) por canal (jan–out 2026)
+                Ticket médio mensal (Faturamento / Pedidos) por canal (jan–nov 2026)
               </CardDescription>
             </CardHeader>
             <CardContent className="h-[340px]">
@@ -713,7 +714,7 @@ export default function Historico() {
       {/* Badge informativo do período */}
       <div className="flex items-center justify-center">
         <Badge variant="secondary" className="text-xs">
-          Período: 01/01/2026 a 31/10/2026 — dados de saipos_sales (daily_sales)
+          Período: 01/01/2026 a 30/11/2026 — dados de saipos_sales (daily_sales)
         </Badge>
       </div>
     </div>

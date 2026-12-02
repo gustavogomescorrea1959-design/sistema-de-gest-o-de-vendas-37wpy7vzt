@@ -179,6 +179,8 @@ routerAdd(
           var variation = newStandardTicket / oldStandardTicket
           newGoalRevenue = Math.round(oldRevenue * variation * 100) / 100
         }
+        // Arredonda o faturamento da meta para a centena de Real (ex.: R$ 105.500,00).
+        newGoalRevenue = Math.round(newGoalRevenue / 100) * 100
 
         var newGoalOrders = oldOrders
         if (newStandardTicket > 0 && newGoalRevenue > 0) {
@@ -400,6 +402,8 @@ cronAdd('monthly_goals_recalculate', '5 7 1 * *', () => {
         var variation = newStandardTicket / oldStandardTicket
         newGoalRevenue = Math.round(oldRevenue * variation * 100) / 100
       }
+      // Arredonda o faturamento da meta para a centena de Real (ex.: R$ 105.500,00).
+      newGoalRevenue = Math.round(newGoalRevenue / 100) * 100
 
       var newGoalOrders = oldOrders
       if (newStandardTicket > 0 && newGoalRevenue > 0) {

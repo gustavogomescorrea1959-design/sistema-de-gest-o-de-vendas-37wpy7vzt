@@ -1,5 +1,5 @@
 // ===========================================================================
-// Sincronização em massa: janeiro a agosto de 2026 (endpoint dedicado).
+// Sincronização em massa: 2026 (endpoint dedicado, padrão jan–nov/2026).
 //
 // Reutiliza a MESMA lógica do endpoint manual POST /backend/v1/sync-saipos:
 //   - segmentos de no máximo 15 dias
@@ -59,10 +59,10 @@ routerAdd(
     token = token.replace(/^Bearer\s+/i, '').trim()
 
     // Período de sincronização de 2026. Aceita override via body.
-    // Padrão atualizado para abranger até setembro/2026.
+    // Padrão atualizado para abranger até novembro/2026.
     var body = e.requestInfo().body || {}
     var startDateRaw = body.startDate || '2026-01-01'
-    var endDateRaw = body.endDate || '2026-09-30'
+    var endDateRaw = body.endDate || '2026-11-30'
 
     // --- Helpers (inline — cópia fiel do endpoint manual) ---
 

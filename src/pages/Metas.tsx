@@ -180,7 +180,7 @@ export default function Metas() {
           </p>
           <p>
             • <strong>Meta de Faturamento:</strong> corrigida pela variação apurada no Ticket Médio
-            de cada canal.
+            de cada canal e arredondada para a centena de Real (ex.: R$ 105.500,00).
           </p>
           <p>
             • <strong>Meta de Pedidos:</strong> ajustada com base no novo Faturamento e no novo

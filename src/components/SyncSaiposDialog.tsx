@@ -491,9 +491,9 @@ export function SyncSaiposDialog({ open, onOpenChange, onSuccess }: SyncSaiposDi
                 variant="outline"
                 size="sm"
                 className="h-7 px-2 text-xs"
-                onClick={() => setDate({ from: new Date(2026, 8, 1), to: new Date(2026, 8, 30) })}
+                onClick={() => setDate({ from: new Date(2026, 9, 1), to: new Date(2026, 10, 30) })}
               >
-                Setembro/26
+                Out–Nov/26
               </Button>
               <Button
                 type="button"
