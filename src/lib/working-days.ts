@@ -1,11 +1,19 @@
 import { getDaysInMonth, getDay, getDate, format } from 'date-fns'
 
+// Feriados anuais (recorrentes, formato MM-dd): o restaurante não funciona.
 const HOLIDAYS = ['12-24', '01-01']
+
+// Datas fechadas pontuais (formato yyyy-MM-dd): dias específicos em que o
+// restaurante NÃO funcionará. Ampliar aqui conforme o usuário indicar
+// novas datas ao longo do ano.
+const CLOSED_DATES = ['2026-12-26']
 
 export function isWorkingDay(date: Date): boolean {
   if (getDay(date) === 0) return false
   const monthDay = format(date, 'MM-dd')
   if (HOLIDAYS.includes(monthDay)) return false
+  const fullDate = format(date, 'yyyy-MM-dd')
+  if (CLOSED_DATES.includes(fullDate)) return false
   return true
 }
 
