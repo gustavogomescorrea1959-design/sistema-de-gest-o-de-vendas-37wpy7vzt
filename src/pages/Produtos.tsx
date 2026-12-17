@@ -57,7 +57,7 @@ function brLabel(iso: string): string {
 export function Produtos() {
   const { isAdmin } = useAuth()
   const { toast } = useToast()
-  useRealtime('product_sales')
+  useRealtime('product_sales', () => reload(), true)
 
   const [from, setFrom] = useState<string>(yearStart())
   const [to, setTo] = useState<string>(lastDayWithSale(currentMonthYm()))
@@ -71,6 +71,10 @@ export function Produtos() {
   const [syncing, setSyncing] = useState(false)
   const [currentSyncLabel, setCurrentSyncLabel] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+
+  const reload = useCallback(() => {
+    setTick((t) => t + 1)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -110,10 +114,6 @@ export function Produtos() {
       })
     }
   }, [table.groups])
-
-  const reload = useCallback(() => {
-    setTick((t) => t + 1)
-  }, [])
 
   const quickRange = (start: string, end: string) => {
     setFrom(start)

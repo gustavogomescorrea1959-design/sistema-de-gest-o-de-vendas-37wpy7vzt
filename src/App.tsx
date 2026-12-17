@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard'
 import VendasDiarias from './pages/VendasDiarias'
 import Metas from './pages/Metas'
 import Historico from './pages/Historico'
+import { Produtos } from './pages/Produtos'
 import Usuarios from './pages/Usuarios'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
@@ -38,6 +39,9 @@ const App = () => (
               </Route>
               <Route element={<ModuleRoute moduleId="historico" moduleName="Histórico" />}>
                 <Route path="/historico" element={<Historico />} />
+              </Route>
+              <Route element={<ModuleRoute moduleId="produtos" moduleName="Produtos" />}>
+                <Route path="/produtos" element={<Produtos />} />
               </Route>
             </Route>
 

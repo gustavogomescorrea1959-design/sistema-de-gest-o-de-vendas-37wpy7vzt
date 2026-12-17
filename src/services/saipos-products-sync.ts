@@ -29,7 +29,7 @@ export interface SaiposProductsTokenTest {
 export async function syncSaiposProducts(from: string, to: string): Promise<SyncProductsResult> {
   return pb.send('/backend/v1/sync-saipos-products', {
     method: 'POST',
-    body: JSON.stringify({ from, to }),
+    body: JSON.stringify({ startDate: from, endDate: to }),
     headers: { 'Content-Type': 'application/json' },
   })
 }
@@ -39,7 +39,10 @@ export async function syncSaiposProductsAll2026(
   startDate = '2026-01-01',
   endDate = '2026-12-31',
 ): Promise<SyncProductsAll2026Result> {
-  return pb.send('/backend/v1/sync-saipos-products-all-2026', {
+  // Usa a MESMA rota de período único: o hook já aceita o ano inteiro
+  // internamente (segmenta em chunks de 15 dias). A rota
+  // /backend/v1/sync-saipos-products-all-2026 não existe para produtos.
+  return pb.send('/backend/v1/sync-saipos-products', {
     method: 'POST',
     body: JSON.stringify({ startDate, endDate }),
     headers: { 'Content-Type': 'application/json' },

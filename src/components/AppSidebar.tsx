@@ -1,5 +1,13 @@
 import { Link, useLocation } from 'react-router-dom'
-import { LayoutDashboard, ClipboardList, Target, LineChart, Users, LogOut } from 'lucide-react'
+import {
+  LayoutDashboard,
+  ClipboardList,
+  Target,
+  LineChart,
+  UtensilsCrossed,
+  Users,
+  LogOut,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { AppModuleId } from '@/services/permissions'
@@ -31,6 +39,7 @@ const navItems: NavItem[] = [
   { id: 'vendas-diarias', title: 'Vendas Diárias', icon: ClipboardList, url: '/vendas-diarias' },
   { id: 'metas', title: 'Metas', icon: Target, url: '/metas' },
   { id: 'historico', title: 'Histórico', icon: LineChart, url: '/historico' },
+  { id: 'produtos', title: 'Produtos', icon: UtensilsCrossed, url: '/produtos' },
   { id: 'usuarios', title: 'Usuários', icon: Users, url: '/usuarios', adminOnly: true },
 ]
 

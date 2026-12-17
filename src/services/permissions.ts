@@ -1,7 +1,13 @@
 import pb from '@/lib/pocketbase/client'
 import type { RecordModel } from 'pocketbase'
 
-export type AppModuleId = 'dashboard' | 'vendas-diarias' | 'metas' | 'historico' | 'usuarios'
+export type AppModuleId =
+  | 'dashboard'
+  | 'vendas-diarias'
+  | 'metas'
+  | 'historico'
+  | 'produtos'
+  | 'usuarios'
 
 export interface AppModuleDefinition {
   id: AppModuleId
@@ -37,6 +43,12 @@ export const ALL_APP_MODULES: AppModuleDefinition[] = [
     path: '/historico',
   },
   {
+    id: 'produtos',
+    label: 'Produtos',
+    description: 'Itens vendidos por categoria, produto e canal de vendas (Saipos)',
+    path: '/produtos',
+  },
+  {
     id: 'usuarios',
     label: 'Usuários',
     description: 'Gestão de usuários e permissões de acesso (apenas Admin)',
@@ -50,6 +62,7 @@ export const DEFAULT_USER_MODULES: AppModuleId[] = [
   'vendas-diarias',
   'metas',
   'historico',
+  'produtos',
 ]
 
 export interface UserPermissionRecord extends RecordModel {
