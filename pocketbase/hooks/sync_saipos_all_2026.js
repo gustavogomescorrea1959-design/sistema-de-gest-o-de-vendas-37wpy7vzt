@@ -59,10 +59,10 @@ routerAdd(
     token = token.replace(/^Bearer\s+/i, '').trim()
 
     // Período de sincronização de 2026. Aceita override via body.
-    // Padrão atualizado para abranger até novembro/2026.
+    // Padrão: ano de 2026 inteiro (o frontend envia até hoje).
     var body = e.requestInfo().body || {}
     var startDateRaw = body.startDate || '2026-01-01'
-    var endDateRaw = body.endDate || '2026-11-30'
+    var endDateRaw = body.endDate || '2026-12-31'
 
     // --- Helpers (inline — cópia fiel do endpoint manual) ---
 

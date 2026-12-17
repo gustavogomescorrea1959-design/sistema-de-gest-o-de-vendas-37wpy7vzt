@@ -1041,10 +1041,13 @@ routerAdd(
 // para não quebrar o scheduler do PocketBase). A rota manual continua
 // funcionando normalmente — este cron é adicional.
 // ===========================================================================
-cronAdd('saipos_daily_sync', '0 7 * * *', () => {
+// Horário: '0 10 * * *' = 07:00 em Brasília (UTC-3). O servidor roda em UTC;
+// o cron anterior ('0 7 * * *') disparava às 04:00 BRT, antes de a Saipos
+// consolidar o dia anterior. Ontem (BRT) continua sendo calculado abaixo.
+cronAdd('saipos_daily_sync', '0 10 * * *', () => {
   try {
     var nowUtc = new Date().toISOString()
-    var nowBrt = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+    var nowBrt = new Date(new Date().getTime() - 3 * 60 * 60 * 1000).toISOString()
     console.log('[Saipos cron] Disparo: UTC = ' + nowUtc + ', BRT = ' + nowBrt)
     $app.logger().info('Saipos cron: iniciando sincronização diária automática')
 
