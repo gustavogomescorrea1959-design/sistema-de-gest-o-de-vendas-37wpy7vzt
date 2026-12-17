@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T15:01:49.725Z",
+  "generatedAt": "2026-12-17T16:14:23.049Z",
   "collections": [
     {
       "name": "users",
@@ -282,6 +282,91 @@
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_user_permissions_user ON user_permissions (user)"]
+    },
+    {
+      "name": "product_sales",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "date",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "product",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "category",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Refeições",
+            "Lanches",
+            "Congelados",
+            "Bebidas",
+            "Sobremesas",
+            "Sem categoria"
+          ]
+        },
+        {
+          "name": "channel",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Loja / Restaurante",
+            "Central de Pedidos",
+            "iFood",
+            "Cardápio Web",
+            "99Food",
+            "WhatsApp",
+            "Telefone",
+            "Desconhecido"
+          ]
+        },
+        {
+          "name": "quantity",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_product_sales_date_product_channel ON product_sales (date, product, channel)",
+        "CREATE INDEX idx_product_sales_date ON product_sales (date)"
+      ]
     }
   ]
 }
