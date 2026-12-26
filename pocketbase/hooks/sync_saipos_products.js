@@ -312,13 +312,176 @@ routerAdd(
         .replace(/\s+/g, ' ')
     }
 
-    // Nome original do grupo/categoria que o Saipos informa para o item.
-    // Fonte real (confirmada por diagnóstico): o grupo vem ANINHADO em
-    // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
-    // vêm vazios. Prioridade: primeira choice não vazia; depois fallback para
-    // campos diretos.
+    // --- Catálogo/cardápio Saipos: fonte DEFINITIVA do grupo do item ---
+    // O grupo NÃO vem em choices[] (são COMPLEMENTOS: "Arroz Integral", "FF1").
+    // Vem do cardápio: grupo/categoria cadastrado para o id_store_item.
+    // O catálogo é construído UMA VEZ por execução (vários endpoints são
+    // testados) e o fallback é o nome do produto dentro do cardápio.
+    // Sem grupo/catalogo → 'Sem categoria'. NUNCA usar choices como grupo.
+    function extractMenuRows(json) {
+      if (Array.isArray(json)) return { rows: json }
+      if (!json || typeof json !== 'object') return { rows: [] }
+      var link = json.link || json.url || json.arquivo || json.file || json.download || ''
+      if (typeof link === 'string' && link.indexOf('http') === 0) return { link: link }
+      var cands = [
+        json.data && json.data.data,
+        json.data && json.data.results,
+        json.data,
+        json.items,
+        json.results,
+        json.rows,
+        json.menu,
+        json.catalog,
+      ]
+      for (var i = 0; i < cands.length; i++) {
+        if (Array.isArray(cands[i])) return { rows: cands[i] }
+      }
+      return { rows: [] }
+    }
+
+    function menuCategoryOf(rw) {
+      if (!rw || typeof rw !== 'object') return ''
+      return String(
+        rw.categoria ||
+          rw.desc_category ||
+          rw.category ||
+          rw.category_name ||
+          rw.desc_group ||
+          rw.desc_grupo ||
+          rw.grupo ||
+          rw.group ||
+          '',
+      ).trim()
+    }
+
+    function mapMenuRows(rows) {
+      var byId = {}
+      var byName = {}
+      var mapped = 0
+      for (var i = 0; i < rows.length; i++) {
+        var rw = rows[i]
+        if (!rw || typeof rw !== 'object') continue
+        var cat = menuCategoryOf(rw)
+        if (!cat) continue
+        var idsi =
+          rw.id_store_item != null
+            ? String(rw.id_store_item)
+            : rw.id_item != null
+              ? String(rw.id_item)
+              : ''
+        if (idsi && !byId[idsi]) {
+          byId[idsi] = cat
+          mapped++
+        }
+        var nm = String(
+          rw.desc_store_item || rw.name || rw.desc_product || rw.product_name || '',
+        ).trim()
+        if (nm && !byName[nm]) byName[nm] = cat
+      }
+      return { byId: byId, byName: byName, mapped: mapped }
+    }
+
+    function fetchMenuJson(tok, url) {
+      var resp = $http.send({
+        url: url,
+        method: 'GET',
+        headers: { accept: 'application/json', Authorization: 'Bearer ' + tok },
+        timeout: 90,
+      })
+      if (resp.statusCode !== 200) {
+        $app.logger().warn('Saipos catálogo: ' + url + ' => HTTP ' + resp.statusCode)
+        return null
+      }
+      var body = resp.json
+      if (typeof body === 'string') {
+        try {
+          body = JSON.parse(body)
+        } catch (_) {
+          body = null
+        }
+      }
+      if (!body || typeof body !== 'object') return null
+      var link = body.link || body.url || body.arquivo || body.file || body.download || ''
+      if (typeof link === 'string' && link.indexOf('http') === 0) {
+        var r2 = $http.send({
+          url: link,
+          method: 'GET',
+          headers: { accept: 'application/json' },
+          timeout: 120,
+        })
+        body = r2.json
+        if (typeof body === 'string') {
+          try {
+            body = JSON.parse(body)
+          } catch (_) {
+            body = null
+          }
+        }
+      }
+      return body
+    }
+
+    function buildMenuCatalog(tok) {
+      var urls = [
+        'https://order-api.saipos.com/v2/catalog',
+        'https://data.saipos.io/v1/store_items?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/store_item?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/products?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/group_items?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/product_groups?p_limit=5000&p_offset=0',
+      ]
+      for (var u = 0; u < urls.length; u++) {
+        try {
+          var body = fetchMenuJson(tok, urls[u])
+          if (!body) continue
+          var ex = extractMenuRows(body)
+          if (ex.link) continue
+          var mr = mapMenuRows(ex.rows || [])
+          $app
+            .logger()
+            .info(
+              'Saipos catálogo: ' +
+                urls[u] +
+                ' => linhas=' +
+                (ex.rows || []).length +
+                ', mapeados=' +
+                mr.mapped,
+            )
+          if (mr.mapped > 0) return { byId: mr.byId, byName: mr.byName, source: urls[u] }
+        } catch (cErr) {
+          $app
+            .logger()
+            .warn(
+              'Saipos catálogo: erro em ' +
+                urls[u] +
+                ': ' +
+                (cErr && cErr.message ? cErr.message : String(cErr)),
+            )
+        }
+      }
+      return { byId: {}, byName: {}, source: '' }
+    }
+
+    var saiposMenu = buildMenuCatalog(token)
+    var catalogById = saiposMenu.byId
+    var catalogByName = saiposMenu.byName
+    $app
+      .logger()
+      .info(
+        'Saipos produtos: catálogo ' +
+          (saiposMenu.source || 'INDISPONÍVEL') +
+          ' — por id=' +
+          Object.keys(catalogById).length +
+          ', por nome=' +
+          Object.keys(catalogByName).length,
+      )
+
+    // Grupo real do item: catálogo por id_store_item → campos diretos →
+    // catálogo por nome do produto. NUNCA choices[] (complementos).
     function extractSourceGroup(item) {
-      var candidates = [
+      var idsi = item && item.id_store_item != null ? String(item.id_store_item) : ''
+      if (idsi && catalogById[idsi]) return catalogById[idsi]
+      var direct = [
         'desc_group',
         'desc_grupo',
         'grupo',
@@ -330,20 +493,16 @@ routerAdd(
         'category',
         'category_name',
       ]
-      for (var i = 0; i < candidates.length; i++) {
-        var v = item[candidates[i]]
+      for (var i = 0; item && i < direct.length; i++) {
+        var v = item[direct[i]]
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
       }
-      // Grupo aninhado em choices (layout-definicoes-itens-venda)
-      var choices = item && Array.isArray(item.choices) ? item.choices : []
-      for (var c = 0; c < choices.length; c++) {
-        var ch = choices[c]
-        if (!ch || typeof ch !== 'object') continue
-        var gc = String(ch.desc_sale_item_choice || '').trim()
-        if (gc) return gc
-      }
+      var pn = String(
+        item ? item.desc_sale_item || item.desc_product || item.product || '' : '',
+      ).trim()
+      if (pn && catalogByName[pn]) return catalogByName[pn]
       return ''
     }
 
@@ -1137,10 +1296,189 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         .replace(/\s+/g, ' ')
     }
 
-    // Fonte real do grupo (confirmada por diagnóstico): aninhado em
-    // sale.items[].choices[].desc_sale_item_choice; campos diretos como fallback.
+    // --- Catálogo/cardápio Saipos: fonte DEFINITIVA do grupo do item ---
+    // O grupo NÃO vem em choices[] (são COMPLEMENTOS: "Arroz Integral", "FF1").
+    // Vem do cardápio: grupo/categoria cadastrado para o id_store_item.
+    // O catálogo é construído UMA VEZ por execução (vários endpoints são
+    // testados) e o fallback é o nome do produto dentro do cardápio.
+    // Sem grupo/catalogo → 'Sem categoria'. NUNCA usar choices como grupo.
+    function extractMenuRowsCron(json) {
+      if (Array.isArray(json)) return { rows: json }
+      if (!json || typeof json !== 'object') return { rows: [] }
+      var link = json.link || json.url || json.arquivo || json.file || json.download || ''
+      if (typeof link === 'string' && link.indexOf('http') === 0) return { link: link }
+      var cands = [
+        json.data && json.data.data,
+        json.data && json.data.results,
+        json.data,
+        json.items,
+        json.results,
+        json.rows,
+        json.menu,
+        json.catalog,
+      ]
+      for (var i = 0; i < cands.length; i++) {
+        if (Array.isArray(cands[i])) return { rows: cands[i] }
+      }
+      return { rows: [] }
+    }
+
+    function menuCategoryOf(rw) {
+      if (!rw || typeof rw !== 'object') return ''
+      return String(
+        rw.categoria ||
+          rw.desc_category ||
+          rw.category ||
+          rw.category_name ||
+          rw.desc_group ||
+          rw.desc_grupo ||
+          rw.grupo ||
+          rw.group ||
+          '',
+      ).trim()
+    }
+
+    function mapMenuRowsCron(rows) {
+      var byId = {}
+      var byName = {}
+      var mapped = 0
+      for (var i = 0; i < rows.length; i++) {
+        var rw = rows[i]
+        if (!rw || typeof rw !== 'object') continue
+        var cat = menuCategoryOf(rw)
+        if (!cat) continue
+        var idsi =
+          rw.id_store_item != null
+            ? String(rw.id_store_item)
+            : rw.id_item != null
+              ? String(rw.id_item)
+              : ''
+        if (idsi && !byId[idsi]) {
+          byId[idsi] = cat
+          mapped++
+        }
+        var nm = String(
+          rw.desc_store_item || rw.name || rw.desc_product || rw.product_name || '',
+        ).trim()
+        if (nm && !byName[nm]) byName[nm] = cat
+      }
+      return { byId: byId, byName: byName, mapped: mapped }
+    }
+
+    function fetchMenuJsonCron(tok, url) {
+      var resp = null
+      try {
+        resp = $http.send({
+          url: url,
+          method: 'GET',
+          headers: { accept: 'application/json', Authorization: 'Bearer ' + tok },
+          timeout: 90,
+        })
+      } catch (mErr) {
+        $app
+          .logger()
+          .warn(
+            'Saipos catálogo cron: erro em ' +
+              url +
+              ': ' +
+              (mErr && mErr.message ? mErr.message : String(mErr)),
+          )
+        return null
+      }
+      if (resp.statusCode !== 200) {
+        $app.logger().warn('Saipos catálogo cron: ' + url + ' => HTTP ' + resp.statusCode)
+        return null
+      }
+      var body = resp.json
+      if (typeof body === 'string') {
+        try {
+          body = JSON.parse(body)
+        } catch (_) {
+          body = null
+        }
+      }
+      if (!body || typeof body !== 'object') return null
+      var link = body.link || body.url || body.arquivo || body.file || body.download || ''
+      if (typeof link === 'string' && link.indexOf('http') === 0) {
+        var r2 = $http.send({
+          url: link,
+          method: 'GET',
+          headers: { accept: 'application/json' },
+          timeout: 120,
+        })
+        body = r2.json
+        if (typeof body === 'string') {
+          try {
+            body = JSON.parse(body)
+          } catch (_) {
+            body = null
+          }
+        }
+      }
+      return body
+    }
+
+    function buildMenuCatalogCron(tok) {
+      var urls = [
+        'https://order-api.saipos.com/v2/catalog',
+        'https://data.saipos.io/v1/store_items?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/store_item?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/products?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/group_items?p_limit=5000&p_offset=0',
+        'https://data.saipos.io/v1/product_groups?p_limit=5000&p_offset=0',
+      ]
+      for (var u = 0; u < urls.length; u++) {
+        try {
+          var body = fetchMenuJsonCron(tok, urls[u])
+          if (!body) continue
+          var ex = extractMenuRowsCron(body)
+          if (ex.link) continue
+          var mr = mapMenuRowsCron(ex.rows || [])
+          $app
+            .logger()
+            .info(
+              'Saipos catálogo cron: ' +
+                urls[u] +
+                ' => linhas=' +
+                (ex.rows || []).length +
+                ', mapeados=' +
+                mr.mapped,
+            )
+          if (mr.mapped > 0) return { byId: mr.byId, byName: mr.byName, source: urls[u] }
+        } catch (cErr) {
+          $app
+            .logger()
+            .warn(
+              'Saipos catálogo cron: erro em ' +
+                urls[u] +
+                ': ' +
+                (cErr && cErr.message ? cErr.message : String(cErr)),
+            )
+        }
+      }
+      return { byId: {}, byName: {}, source: '' }
+    }
+
+    var saiposMenuCron = buildMenuCatalogCron(token)
+    var catalogByIdCron = saiposMenuCron.byId
+    var catalogByNameCron = saiposMenuCron.byName
+    $app
+      .logger()
+      .info(
+        'Saipos produtos cron: catálogo ' +
+          (saiposMenuCron.source || 'INDISPONÍVEL') +
+          ' — por id=' +
+          Object.keys(catalogByIdCron).length +
+          ', por nome=' +
+          Object.keys(catalogByNameCron).length,
+      )
+
+    // Grupo real do item: catálogo por id_store_item → campos diretos →
+    // catálogo por nome do produto. NUNCA choices[] (complementos).
     function extractSourceGroup(item) {
-      var candidates = [
+      var idsi = item && item.id_store_item != null ? String(item.id_store_item) : ''
+      if (idsi && catalogByIdCron[idsi]) return catalogByIdCron[idsi]
+      var direct = [
         'desc_group',
         'desc_grupo',
         'grupo',
@@ -1152,19 +1490,16 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         'category',
         'category_name',
       ]
-      for (var i = 0; i < candidates.length; i++) {
-        var v = item[candidates[i]]
+      for (var i = 0; item && i < direct.length; i++) {
+        var v = item[direct[i]]
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
       }
-      var choices = item && Array.isArray(item.choices) ? item.choices : []
-      for (var c = 0; c < choices.length; c++) {
-        var ch = choices[c]
-        if (!ch || typeof ch !== 'object') continue
-        var gc = String(ch.desc_sale_item_choice || '').trim()
-        if (gc) return gc
-      }
+      var pn = String(
+        item ? item.desc_sale_item || item.desc_product || item.product || '' : '',
+      ).trim()
+      if (pn && catalogByNameCron[pn]) return catalogByNameCron[pn]
       return ''
     }
 
