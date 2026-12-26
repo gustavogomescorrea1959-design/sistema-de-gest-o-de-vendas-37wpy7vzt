@@ -1,15 +1,13 @@
-// ===== TEMPORÁRIO — CRON ONE-SHOT DE REPROCESSAMENTO (nov/2026 + dez/2026) =====
+// ===== TEMPORÁRIO — CRON ONE-SHOT DE REPROCESSAMENTO (nov/2026) =====
 //
 // Roda a cada 5 minutos. No primeiro tick em que a flag
-// `recat_oneshot_done` não for '1', executa o reprocessamento completo e
-// grava done=1 (executa UMA vez). Após confirmar o resultado, este arquivo é
-// REMOVIDO do projeto e os registros de flag/lock são apagados por migration.
+// `recat_oneshot_done` não for '1', executa a recategorização completa de
+// novembro/2026 (re-sync na Saipos + aplicação do mapeamento) e grava done=1
+// (executa UMA vez). Após confirmar o resultado, este arquivo é REMOVIDO do
+// projeto e as flags de lock/done são apagadas por migration.
 //
-// Fluxo (idêntico ao da rota admin recategorize-products):
-//  1. mapeamento de product_category_map
-//  2. catálogo do cardápio Saipos (id/nome → categoria), com fallback por nome
-//  3. re-sync dia a dia (upsert por date+product+channel)
-//  4. aplicação do mapeamento sobre todo o período
+// Fluxo (idêntico ao da rota admin recategorize-products, com o fallback por
+// nome já corrigido e a extração do grupo NUNCA via choices[]):
 cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
   const logger = $app.logger()
 
@@ -49,7 +47,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       }
     } catch (sErr) {
       logger.warn(
-        'One-shot: falha ao gravar setting ' +
+        'One-shot nov: falha ao gravar setting ' +
           key +
           ': ' +
           (sErr && sErr.message ? sErr.message : String(sErr)),
@@ -63,6 +61,8 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       String(s || '')
         .trim()
         .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/\s+/g, ' ')
 
     // --- 1. mapeamento ---
@@ -74,7 +74,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       if (g && c) catMap[g] = c
     }
     if (Object.keys(catMap).length === 0) {
-      logger.error('One-shot: product_category_map vazio — abortando.')
+      logger.error('One-shot nov: product_category_map vazio — abortando.')
       setSetting('recat_oneshot_lock', '0')
       return
     }
@@ -89,7 +89,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
     }
     const legacyCategory = (cat) => (LEGACY_CATEGORIES[cat] ? cat : 'Sem categoria')
 
-    // --- token ---
+    // --- token (mesma fonte dos outros syncs) ---
     let TOKEN = $os.getenv('SAIPOS_API_TOKEN') || $os.getenv('SAIPOS_TOKEN') || ''
     if (!TOKEN) {
       try {
@@ -101,7 +101,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       .replace(/^Bearer\s+/i, '')
       .trim()
     if (!TOKEN) {
-      logger.error('One-shot: token Saipos ausente — abortando.')
+      logger.error('One-shot nov: token Saipos ausente — abortando.')
       setSetting('recat_oneshot_lock', '0')
       return
     }
@@ -185,7 +185,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         })
       } catch (mErr) {
         logger.info(
-          'One-shot catálogo: ' +
+          'One-shot nov catálogo: ' +
             urls[u] +
             ' => ERRO ' +
             (mErr && mErr.message ? mErr.message : String(mErr)),
@@ -193,7 +193,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         continue
       }
       if (resp.statusCode !== 200) {
-        logger.info('One-shot catálogo: ' + urls[u] + ' => HTTP ' + resp.statusCode)
+        logger.info('One-shot nov catálogo: ' + urls[u] + ' => HTTP ' + resp.statusCode)
         continue
       }
       var body = resp.json
@@ -224,7 +224,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
           ex = extractMenuRows(b2)
         } catch (lErr) {
           logger.info(
-            'One-shot catálogo: download => ERRO ' +
+            'One-shot nov catálogo: download => ERRO ' +
               (lErr && lErr.message ? lErr.message : String(lErr)),
           )
           continue
@@ -232,7 +232,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       }
       var mr = mapMenuRows(ex.rows || [])
       logger.info(
-        'One-shot catálogo: ' +
+        'One-shot nov catálogo: ' +
           urls[u] +
           ' => HTTP 200, linhas=' +
           (ex.rows || []).length +
@@ -247,7 +247,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       }
     }
     logger.info(
-      'One-shot catálogo: FONTE=' +
+      'One-shot nov catálogo: FONTE=' +
         (catalogSource || 'NENHUMA (fallback por nome)') +
         ' | por id=' +
         Object.keys(catalogById).length +
@@ -454,7 +454,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
             })
           } catch (httpErr) {
             logger.warn(
-              'One-shot: erro HTTP em ' +
+              'One-shot nov: erro HTTP em ' +
                 dayISO +
                 ' (tentativa ' +
                 (attempt + 1) +
@@ -466,7 +466,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
             continue
           }
           if (resp.statusCode === 429) {
-            logger.warn('One-shot: HTTP 429 em ' + dayISO + ' — retry em 2s')
+            logger.warn('One-shot nov: HTTP 429 em ' + dayISO + ' — retry em 2s')
             sleep(2000)
             continue
           }
@@ -474,7 +474,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
             return { fatal: 'Token Saipos inválido (HTTP ' + resp.statusCode + ').' }
           }
           if (resp.statusCode !== 200) {
-            logger.warn('One-shot: HTTP ' + resp.statusCode + ' em ' + dayISO)
+            logger.warn('One-shot nov: HTTP ' + resp.statusCode + ' em ' + dayISO)
             continue
           }
           let data = resp.json
@@ -535,8 +535,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
             r.set('quantity', qty)
             r.set('value', value)
             if (g.source) r.set('source_category', g.source)
-            const cat =
-              catMap[norm(g.source)] || catMap[norm(g.product)] || r.getString('category_name')
+            const cat = catMap[norm(g.source)] || catMap[norm(g.product)]
             if (cat) {
               r.set('category_name', cat)
               r.set('category', legacyCategory(cat))
@@ -560,7 +559,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         } catch (saveErr) {
           stats.errors++
           logger.warn(
-            'One-shot: falha ao salvar date=' +
+            'One-shot nov: falha ao salvar date=' +
               g.date +
               ' | product=' +
               g.product +
@@ -571,14 +570,14 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       }
     }
 
-    // --- 3. re-sync dia a dia (nov + dez) ---
+    // --- 3. re-sync dia a dia (nov/2026) ---
     const stats = { inserted: 0, updated: 0, errors: 0 }
     let syncedDays = 0
     let failedDays = 0
     let totalItemsFetched = 0
     let fatal = null
     let cursorISO = '2026-11-01'
-    const END_ISO = '2026-12-31'
+    const END_ISO = '2026-11-30'
 
     while (cursorISO && cursorISO <= END_ISO && !fatal) {
       const fetched = fetchDayWithRetry(cursorISO)
@@ -588,7 +587,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
       }
       if (fetched.error) {
         failedDays++
-        logger.warn('One-shot: ' + cursorISO + ' — ' + fetched.error)
+        logger.warn('One-shot nov: ' + cursorISO + ' — ' + fetched.error)
       } else {
         const saleRows = fetched.rows
         const dayGroups = {}
@@ -646,7 +645,7 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         totalItemsFetched += dayItems
         upsertDayGroups(cursorISO, dayGroups, stats)
         syncedDays++
-        logger.info('One-shot: ' + cursorISO + ' — ' + dayItems + ' item(ns) processado(s)')
+        logger.info('One-shot nov: ' + cursorISO + ' — ' + dayItems + ' item(ns) processado(s)')
         sleep(250)
       }
       // avança 1 dia (ISO)
@@ -660,8 +659,9 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
     let updatedTotal = 0
     let stillNoCategory = 0
     const unmappedGroups = new Set()
+    const stillNoCategoryNames = new Set()
     if (!fatal) {
-      const PERIOD_FILTER = "date >= '2026-11-01' && date <= '2026-12-31'"
+      const PERIOD_FILTER = "date >= '2026-11-01' && date <= '2026-11-30'"
       const records = $app.findRecordsByFilter('product_sales', PERIOD_FILTER, 'date', 200000, 0)
       for (const r of records) {
         const src = norm(r.getString('source_category'))
@@ -677,12 +677,13 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         } else {
           stillNoCategory++
           if (src) unmappedGroups.add(r.getString('source_category'))
+          stillNoCategoryNames.add(r.getString('product'))
         }
       }
     }
 
     logger.info(
-      'One-shot: concluído — fatal=' +
+      'One-shot nov: concluído — fatal=' +
         (fatal || 'não') +
         ' | dias ok=' +
         syncedDays +
@@ -701,11 +702,15 @@ cronAdd('recat_oneshot_novdez_2026', '*/5 * * * *', () => {
         ' | sem categoria=' +
         stillNoCategory +
         ' | grupos não mapeados=' +
-        JSON.stringify(Array.from(unmappedGroups)),
+        JSON.stringify(Array.from(unmappedGroups)) +
+        ' | produtos sem categoria=' +
+        JSON.stringify(Array.from(stillNoCategoryNames)),
     )
   } catch (oErr) {
-    logger.error('One-shot: erro: ' + (oErr && oErr.message ? String(oErr.message) : String(oErr)))
-    logger.error('One-shot: stack: ' + (oErr && oErr.stack ? String(oErr.stack) : ''))
+    logger.error(
+      'One-shot nov: erro: ' + (oErr && oErr.message ? String(oErr.message) : String(oErr)),
+    )
+    logger.error('One-shot nov: stack: ' + (oErr && oErr.stack ? String(oErr.stack) : ''))
   }
 
   setSetting('recat_oneshot_done', '1')

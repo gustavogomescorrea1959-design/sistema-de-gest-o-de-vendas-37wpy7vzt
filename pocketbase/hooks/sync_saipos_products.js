@@ -309,6 +309,8 @@ routerAdd(
       return String(s || '')
         .trim()
         .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/\s+/g, ' ')
     }
 
@@ -1293,6 +1295,8 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
       return String(s || '')
         .trim()
         .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/\s+/g, ' ')
     }
 

@@ -55,10 +55,13 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
     return e.json(400, { ok: false, error: 'A data inicial deve ser menor ou igual à final.' })
   }
 
+  // Normalização inclui remover acentos, para casar "Refeições" == "refeicoes"
   const norm = (s) =>
     String(s || '')
       .trim()
       .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/\s+/g, ' ')
 
   // --- 1. Mapeamento atual (grupo Saipos normalizado → categoria) ---
@@ -206,7 +209,6 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
       'https://data.saipos.io/v1/store_items?p_limit=5000&p_offset=0',
       'https://data.saipos.io/v1/store_item?p_limit=5000&p_offset=0',
       'https://data.saipos.io/v1/products?p_limit=5000&p_offset=0',
-      ecursos,
     ]
     for (var u = 0; u < urls.length; u++) {
       var resp = null
