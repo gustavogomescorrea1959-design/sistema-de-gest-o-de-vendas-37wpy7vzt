@@ -464,19 +464,21 @@ export function Produtos() {
                     const isOpen = expanded[g.category] ?? false
                     return (
                       <Fragment key={`cat-${g.category}`}>
-                        <TableRow
-                          className="bg-muted/50 font-semibold cursor-pointer"
-                          onClick={() => toggleCategory(g.category)}
-                        >
+                        <TableRow className="bg-muted/50 font-semibold">
                           <TableCell>
-                            <span className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleCategory(g.category)}
+                              aria-expanded={isOpen}
+                              className="inline-flex items-center gap-1.5 rounded-sm text-left font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            >
                               {isOpen ? (
                                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
                               ) : (
                                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
                               )}
                               {g.category}
-                            </span>
+                            </button>
                           </TableCell>
                           {table.channels.map((ch) => {
                             const cell = g.cells[ch]
