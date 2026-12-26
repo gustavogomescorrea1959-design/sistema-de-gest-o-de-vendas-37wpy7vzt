@@ -736,6 +736,27 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
   }
 
   // --- FASE 2: aplica o mapeamento sobre o período re-sincronizado ---
+  // Matching: source_category e nome do produto, exato → prefixo → palavra-
+  // chave ("Buffet" casa "Buffet - FIDELIDADE 50% DESCONTO"; "Kit Fit (10
+  // itens)" casa "Kits"; "Monte sua refeição - Sexta" casa "Monte sua
+  // refeição"). Regrava o select legado `category` mesmo quando
+  // `category_name` já está certo (select pode ter ficado 'Sem categoria').
+  function resolveByPrefixOrKeyword(nk) {
+    for (const key in catMap) {
+      if (nk.indexOf(key) === 0) return catMap[key]
+    }
+    const KEYWORDS = [
+      { kw: 'buffet', group: 'Buffet' },
+      { kw: 'kit', group: 'Kits' },
+      { kw: 'monte sua refeicao', group: 'Monte sua refeição' },
+      { kw: 'cardapio de natal', group: 'Cardápio de Natal' },
+    ]
+    for (var k = 0; k < KEYWORDS.length; k++) {
+      var kk = KEYWORDS[k]
+      if (nk.indexOf(norm(kk.kw)) >= 0 && catMap[norm(kk.group)]) return catMap[norm(kk.group)]
+    }
+    return ''
+  }
   const PERIOD_FILTER = `date >= '${startDate}' && date <= '${endDate}'`
   const records = $app.findRecordsByFilter('product_sales', PERIOD_FILTER, 'date', 200000, 0)
   let updatedDirect = 0
@@ -744,10 +765,13 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
   for (const r of records) {
     const src = norm(r.getString('source_category'))
     const prod = norm(r.getString('product'))
-    const cat = catMap[src] || catMap[prod]
+    const cat =
+      catMap[src] || catMap[prod] || resolveByPrefixOrKeyword(src) || resolveByPrefixOrKeyword(prod)
+    const needsSave = cat && r.getString('category_name') !== cat
+    const needsLegacyFix = cat && r.getString('category') !== legacyCategory(cat)
     if (cat) {
-      if (r.getString('category_name') !== cat) {
-        r.set('category_name', cat)
+      if (needsSave || needsLegacyFix) {
+        if (needsSave) r.set('category_name', cat)
         r.set('category', legacyCategory(cat))
         $app.save(r)
       }
