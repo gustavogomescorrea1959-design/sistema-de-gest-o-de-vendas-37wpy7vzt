@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T16:14:23.049Z",
+  "generatedAt": "2026-12-26T14:00:55.246Z",
   "collections": [
     {
       "name": "users",
@@ -361,11 +361,65 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "source_category",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "category_name",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_product_sales_date_product_channel ON product_sales (date, product, channel)",
         "CREATE INDEX idx_product_sales_date ON product_sales (date)"
+      ]
+    },
+    {
+      "name": "product_category_map",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "categoria",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "grupo_saipos",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_product_category_map_grupo ON product_category_map (grupo_saipos)"
       ]
     }
   ]

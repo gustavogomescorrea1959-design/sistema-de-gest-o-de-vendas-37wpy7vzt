@@ -4,11 +4,21 @@ export interface ProductSaleRecord {
   id: string
   date: string
   product: string
+  /** Categoria efetiva (mapeamento da planilha). Preferir category_name. */
   category: string
+  /** Categoria real em texto (campo novo; inclui categorias fora do select legado). */
+  category_name?: string
+  /** Grupo/categoria original informado pela Saipos (quando disponível). */
+  source_category?: string
   channel: string
   quantity: number
   value: number
   updated?: string
+}
+
+/** Categoria efetiva do registro: category_name (texto, mapeamento atual) → category (select legado). */
+export function effectiveCategory(r: ProductSaleRecord): string {
+  return (r.category_name || r.category || 'Sem categoria').trim()
 }
 
 const MONTHS_PT = [
@@ -154,7 +164,7 @@ export function buildProductTable(records: ProductSaleRecord[]): {
   const groupsMap = new Map<string, CategoryGroup>()
 
   for (const r of records) {
-    const cat = r.category || 'Sem categoria'
+    const cat = effectiveCategory(r)
     const prod = r.product || 'Sem produto'
     const chan = r.channel || 'Desconhecido'
     let g = groupsMap.get(cat)

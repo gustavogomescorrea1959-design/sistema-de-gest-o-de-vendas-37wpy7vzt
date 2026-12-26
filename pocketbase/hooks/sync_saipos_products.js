@@ -12,10 +12,11 @@
 //   items[].deleted — itens removidos de vendas canceladas/deletadas NÃO
 //   contam no relatório "Itens Vendidos" da Saipos, então filtramos igual.
 //
-// Categorias fixas: Refeições / Lanches / Congelados / Bebidas / Sobremesas.
-//   A API de dados da Saipos NÃO informa categoria no item; a classificação é
-//   feita por palavras-chave no nome do produto (mesma técnica do CHANNEL_MAP)
-//   e tudo que não encaixa cai em "Sem categoria" para o admin reclassificar.
+// Categorias: NÃO são mais deduzidas por palavra-chave. O grupo/categoria
+//   original que o Saipos informa para o item é gravado em
+//   product_sales.source_category e a categoria do usuário vem do
+//   mapeamento em product_category_map (planilha XLSX importada pelo admin
+//   na aba Produtos). Sem mapeamento → "Sem categoria".
 //
 // Canais: extraídos do MESMO jeito do sync de vendas (desc_partner_sale /
 // desc_store_partner / id_sale_type), com fallback "Loja / Restaurante" para
@@ -282,135 +283,79 @@ routerAdd(
       return []
     }
 
-    // --- Categorias fixas por palavra-chave no nome do produto ---
-    // (a API de dados da Saipos não traz categoria no item; tudo que não
-    // encaixa vai para "Sem categoria", para o admin reclassificar depois)
-    var CATEGORY_RULES = [
-      {
-        category: 'Bebidas',
-        keywords: [
-          'coca',
-          'guaran',
-          'pepsi',
-          'fanta',
-          'sprite',
-          'refri',
-          'suco',
-          'água',
-          'agua',
-          'cerveja',
-          'heineken',
-          'budweiser',
-          'corona',
-          'stella',
-          'original',
-          'antarctica',
-          'brahma',
-          'skol',
-          'wine',
-          'vinho',
-          'vino',
-          'chopp',
-          'chope',
-          'cachaça',
-          'cachaca',
-          'cachaç',
-          'vodka',
-          'whisky',
-          'whiskey',
-          'gin ',
-          'caipirinha',
-          'caipi',
-          'energy',
-          'energético',
-          'energetico',
-          'monster',
-          'red bull',
-          'redbull',
-          'mate leão',
-          'mate leao',
-          'matecouro',
-          'limonada',
-          'chá',
-          ' cha ',
-          'ice tea',
-          'icetea',
-          'milkshake',
-          'vitamina',
-          'smoothie',
-          'bebida',
-        ],
-      },
-      {
-        category: 'Sobremesas',
-        keywords: [
-          'sobremesa',
-          'pudim',
-          'mousse',
-          'brigadeiro',
-          'brownie',
-          'cheesecake',
-          'cheese cake',
-          'petit gateau',
-          'petit gâteau',
-          'sorvete',
-          'açai',
-          'açaí',
-          'acai',
-          'torta',
-          'bolo',
-          'flan',
-          'gelatina',
-          'banana split',
-          'milk shake doce',
-          'chocolate quente',
-        ],
-      },
-      {
-        category: 'Congelados',
-        keywords: [
-          'congelado',
-          'frozen',
-          'marmitex congelado',
-          'prato congelado',
-          'combo congelado',
-        ],
-      },
-      {
-        category: 'Lanches',
-        keywords: [
-          'lanche',
-          'hambúr',
-          'hambur',
-          'burger',
-          'x-',
-          'x ',
-          'sanduíche',
-          'sanduiche',
-          'dogão',
-          'dogao',
-          'hot dog',
-          'cachorro quente',
-          'wrap',
-          'smash',
-        ],
-      },
-    ]
-
-    function mapCategory(productName) {
-      var c = (productName || '').trim().toLowerCase()
-      if (!c) return 'Sem categoria'
-      for (var r = 0; r < CATEGORY_RULES.length; r++) {
-        var rule = CATEGORY_RULES[r]
-        for (var k = 0; k < rule.keywords.length; k++) {
-          if (c.indexOf(rule.keywords[k]) >= 0) return rule.category
-        }
+    // --- Categorias: mapeamento dinâmico importado pelo admin ---
+    // product_category_map: grupo_saipos (grupo/produto "Todos os Produtos"
+    // do Saipos) → categoria do usuário. Carregado a cada execução.
+    var catMap = {}
+    var catMapEntries = 0
+    try {
+      var mapRecs = $app.findRecordsByFilter('product_category_map', '', '', 10000, 0)
+      catMapEntries = mapRecs.length
+      for (var m = 0; m < mapRecs.length; m++) {
+        var grupoKey = normKey(mapRecs[m].getString('grupo_saipos'))
+        var catVal = String(mapRecs[m].getString('categoria') || '').trim()
+        if (grupoKey && catVal) catMap[grupoKey] = catVal
       }
+    } catch (mapErr) {
+      $app
+        .logger()
+        .warn(
+          'Saipos produtos: falha ao carregar product_category_map: ' +
+            (mapErr && mapErr.message ? String(mapErr.message) : String(mapErr)),
+        )
+    }
+
+    function normKey(s) {
+      return String(s || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+    }
+
+    // Nome original do grupo/categoria que o Saipos informa para o item
+    function extractSourceGroup(item) {
+      var candidates = [
+        'desc_group',
+        'desc_grupo',
+        'grupo',
+        'group',
+        'desc_product_group',
+        'group_name',
+        'desc_category',
+        'categoria',
+        'category',
+        'category_name',
+      ]
+      for (var i = 0; i < candidates.length; i++) {
+        var v = item[candidates[i]]
+        if (v == null || typeof v === 'object') continue
+        var s = String(v).trim()
+        if (s) return s
+      }
+      return ''
+    }
+
+    function resolveCategory(sourceGroup, productName) {
+      var byGroup = catMap[normKey(sourceGroup)]
+      if (byGroup) return byGroup
+      var byProduct = catMap[normKey(productName)]
+      if (byProduct) return byProduct
       return 'Sem categoria'
     }
 
-    // "X-Tudo Bacon" → "Lanches"; "Bebida" sem categoria → "Sem categoria"
-    // (regra declarada antes de "Lanches" acima para prevalecer)
+    // O campo antigo `category` é um select com valores fixos; categorias
+    // novas (ex.: Combos) ficam só em category_name (texto).
+    var LEGACY_CATEGORIES = {
+      Refeições: 1,
+      Lanches: 1,
+      Congelados: 1,
+      Bebidas: 1,
+      Sobremesas: 1,
+      'Sem categoria': 1,
+    }
+    function legacyCategory(cat) {
+      return LEGACY_CATEGORIES[cat] ? cat : 'Sem categoria'
+    }
     function requestWithRetry(url, timeoutSecs) {
       var MAX_ATTEMPTS = 3
       var res = null
@@ -762,7 +707,8 @@ routerAdd(
         }
         var value = unit * qty
 
-        var category = mapCategory(productName)
+        var sourceGroup = extractSourceGroup(item)
+        var category = resolveCategory(sourceGroup, productName)
         if (category === 'Sem categoria') {
           productsWithoutCategory.add(productName)
         }
@@ -774,6 +720,7 @@ routerAdd(
             date: dateStr,
             product: productName,
             category: category,
+            source: sourceGroup,
             channel: channel,
             quantity: 0,
             value: 0,
@@ -845,7 +792,9 @@ routerAdd(
         if (existing.length > 0) {
           existing[0].set('quantity', qty)
           existing[0].set('value', value)
-          existing[0].set('category', g.category)
+          existing[0].set('source_category', g.source)
+          existing[0].set('category_name', g.category)
+          existing[0].set('category', legacyCategory(g.category))
           $app.save(existing[0])
           updated++
           monthStats[monthKey].updated++
@@ -853,7 +802,9 @@ routerAdd(
           var nr = new Record(collection)
           nr.set('date', g.date)
           nr.set('product', g.product)
-          nr.set('category', g.category)
+          nr.set('source_category', g.source)
+          nr.set('category_name', g.category)
+          nr.set('category', legacyCategory(g.category))
           nr.set('channel', g.channel)
           nr.set('quantity', qty)
           nr.set('value', value)
@@ -924,6 +875,7 @@ routerAdd(
       saveErrors: saveErrors,
       months: monthsArr,
       productsWithoutCategory: Array.from(productsWithoutCategory),
+      categoryMapEntries: catMapEntries,
       diagnostic: firstPageDiagnostic || null,
     })
   },
@@ -1148,129 +1100,71 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
       return 'Loja / Restaurante'
     }
 
-    // --- Categorias fixas por palavra-chave (idênticas ao endpoint manual) ---
-    var CATEGORY_RULES = [
-      {
-        category: 'Bebidas',
-        keywords: [
-          'coca',
-          'guaran',
-          'pepsi',
-          'fanta',
-          'sprite',
-          'refri',
-          'suco',
-          'água',
-          'agua',
-          'cerveja',
-          'heineken',
-          'budweiser',
-          'corona',
-          'stella',
-          'original',
-          'antarctica',
-          'brahma',
-          'skol',
-          'wine',
-          'vinho',
-          'vino',
-          'chopp',
-          'chope',
-          'cachaça',
-          'cachaca',
-          'cachaç',
-          'vodka',
-          'whisky',
-          'whiskey',
-          'gin ',
-          'caipirinha',
-          'caipi',
-          'energy',
-          'energético',
-          'energetico',
-          'monster',
-          'red bull',
-          'redbull',
-          'mate leão',
-          'mate leao',
-          'matecouro',
-          'limonada',
-          'chá',
-          ' cha ',
-          'ice tea',
-          'icetea',
-          'milkshake',
-          'vitamina',
-          'smoothie',
-          'bebida',
-        ],
-      },
-      {
-        category: 'Sobremesas',
-        keywords: [
-          'sobremesa',
-          'pudim',
-          'mousse',
-          'brigadeiro',
-          'brownie',
-          'cheesecake',
-          'cheese cake',
-          'petit gateau',
-          'petit gâteau',
-          'sorvete',
-          'açai',
-          'açaí',
-          'acai',
-          'torta',
-          'bolo',
-          'flan',
-          'gelatina',
-          'banana split',
-          'milk shake doce',
-          'chocolate quente',
-        ],
-      },
-      {
-        category: 'Congelados',
-        keywords: [
-          'congelado',
-          'frozen',
-          'marmitex congelado',
-          'prato congelado',
-          'combo congelado',
-        ],
-      },
-      {
-        category: 'Lanches',
-        keywords: [
-          'lanche',
-          'hambúr',
-          'hambur',
-          'burger',
-          'x-',
-          'x ',
-          'sanduíche',
-          'sanduiche',
-          'dogão',
-          'dogao',
-          'hot dog',
-          'cachorro quente',
-          'wrap',
-          'smash',
-        ],
-      },
-    ]
-
-    function mapCategory(productName) {
-      var c = (productName || '').trim().toLowerCase()
-      if (!c) return 'Sem categoria'
-      for (var r = 0; r < CATEGORY_RULES.length; r++) {
-        var rule = CATEGORY_RULES[r]
-        for (var k = 0; k < rule.keywords.length; k++) {
-          if (c.indexOf(rule.keywords[k]) >= 0) return rule.category
-        }
+    // --- Categorias: mapeamento dinâmico (idêntico ao endpoint manual) ---
+    var catMap = {}
+    try {
+      var mapRecs = $app.findRecordsByFilter('product_category_map', '', '', 10000, 0)
+      for (var m = 0; m < mapRecs.length; m++) {
+        var grupoKey = normKey(mapRecs[m].getString('grupo_saipos'))
+        var catVal = String(mapRecs[m].getString('categoria') || '').trim()
+        if (grupoKey && catVal) catMap[grupoKey] = catVal
       }
+    } catch (mapErr) {
+      $app
+        .logger()
+        .warn(
+          'Saipos produtos cron: falha ao carregar product_category_map: ' +
+            (mapErr && mapErr.message ? String(mapErr.message) : String(mapErr)),
+        )
+    }
+
+    function normKey(s) {
+      return String(s || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+    }
+
+    function extractSourceGroup(item) {
+      var candidates = [
+        'desc_group',
+        'desc_grupo',
+        'grupo',
+        'group',
+        'desc_product_group',
+        'group_name',
+        'desc_category',
+        'categoria',
+        'category',
+        'category_name',
+      ]
+      for (var i = 0; i < candidates.length; i++) {
+        var v = item[candidates[i]]
+        if (v == null || typeof v === 'object') continue
+        var s = String(v).trim()
+        if (s) return s
+      }
+      return ''
+    }
+
+    function resolveCategory(sourceGroup, productName) {
+      var byGroup = catMap[normKey(sourceGroup)]
+      if (byGroup) return byGroup
+      var byProduct = catMap[normKey(productName)]
+      if (byProduct) return byProduct
       return 'Sem categoria'
+    }
+
+    var LEGACY_CATEGORIES = {
+      Refeições: 1,
+      Lanches: 1,
+      Congelados: 1,
+      Bebidas: 1,
+      Sobremesas: 1,
+      'Sem categoria': 1,
+    }
+    function legacyCategory(cat) {
+      return LEGACY_CATEGORIES[cat] ? cat : 'Sem categoria'
     }
 
     // --- requestWithRetry / fetchSegment adaptados ao cron (sem `e`) ---
@@ -1563,7 +1457,8 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         }
         var value = unit * qty
 
-        var category = mapCategory(productName)
+        var sourceGroup = extractSourceGroup(item)
+        var category = resolveCategory(sourceGroup, productName)
         if (category === 'Sem categoria') {
           productsWithoutCategory.add(productName)
         }
@@ -1574,6 +1469,7 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
             date: dateStr,
             product: productName,
             category: category,
+            source: sourceGroup,
             channel: channel,
             quantity: 0,
             value: 0,
@@ -1619,14 +1515,18 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         if (existing.length > 0) {
           existing[0].set('quantity', qty)
           existing[0].set('value', value)
-          existing[0].set('category', g.category)
+          existing[0].set('source_category', g.source)
+          existing[0].set('category_name', g.category)
+          existing[0].set('category', legacyCategory(g.category))
           $app.save(existing[0])
           updated++
         } else {
           var nr = new Record(collection)
           nr.set('date', g.date)
           nr.set('product', g.product)
-          nr.set('category', g.category)
+          nr.set('source_category', g.source)
+          nr.set('category_name', g.category)
+          nr.set('category', legacyCategory(g.category))
           nr.set('channel', g.channel)
           nr.set('quantity', qty)
           nr.set('value', value)

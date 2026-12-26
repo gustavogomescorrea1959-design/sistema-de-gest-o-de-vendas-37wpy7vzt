@@ -22,10 +22,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ChevronDown, ChevronRight, RefreshCw, UtensilsCrossed } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FileSpreadsheet,
+  RefreshCw,
+  UtensilsCrossed,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
+import { ImportCategoriesDialog } from '@/components/ImportCategoriesDialog'
+import {
+  fetchCategoryMap,
+  recategorizeProducts,
+  type CategoryMapEntry,
+} from '@/services/product-category-map'
 import {
   buildProductTable,
   currentMonthYm,
@@ -71,10 +83,36 @@ export function Produtos() {
   const [syncing, setSyncing] = useState(false)
   const [currentSyncLabel, setCurrentSyncLabel] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const [importOpen, setImportOpen] = useState(false)
+  const [categoryMap, setCategoryMap] = useState<CategoryMapEntry[]>([])
+  const [applyOpen, setApplyOpen] = useState(false)
+  const [applyFrom, setApplyFrom] = useState('2026-11-01')
+  const [applyTo, setApplyTo] = useState('2026-11-30')
+  const [applying, setApplying] = useState(false)
+  const [mapLoading, setMapLoading] = useState(false)
 
   const reload = useCallback(() => {
     setTick((t) => t + 1)
   }, [])
+
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+    setMapLoading(true)
+    fetchCategoryMap()
+      .then((rows) => {
+        if (!cancelled) setCategoryMap(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setCategoryMap([])
+      })
+      .finally(() => {
+        if (!cancelled) setMapLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isAdmin, importOpen, tick])
 
   useEffect(() => {
     let cancelled = false
@@ -156,6 +194,44 @@ export function Produtos() {
     }
   }
 
+  const handleApplyCategories = async () => {
+    setApplying(true)
+    try {
+      const res = await recategorizeProducts(applyFrom, applyTo)
+      if (res.ok) {
+        toast({
+          title: 'Categorias aplicadas',
+          description: `${res.updatedTotal} registro(s) atualizado(s) de ${brLabel(res.startDate || applyFrom)} a ${brLabel(res.endDate || applyTo)}.${
+            res.resyncedDays ? ` ${res.resyncedDays} dia(s) re-sincronizado(s) da Saipos.` : ''
+          }${
+            res.unmappedGroups && res.unmappedGroups.length > 0
+              ? ` Sem mapeamento: ${res.unmappedGroups.join(', ')}.`
+              : ''
+          }`,
+        })
+        setApplyOpen(false)
+        setFrom(applyFrom)
+        setTo(applyTo)
+        reload()
+      } else {
+        toast({
+          title: 'Falha ao aplicar categorias',
+          description: res.error || 'Verifique os logs do backend.',
+          variant: 'destructive',
+        })
+      }
+    } catch (e: unknown) {
+      const err = e as { message?: string }
+      toast({
+        title: 'Erro ao aplicar categorias',
+        description: err?.message || 'Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setApplying(false)
+    }
+  }
+
   const handleSyncAll2026 = async () => {
     setSyncing(true)
     setCurrentSyncLabel(`01/01/${CURRENT_YEAR} – ${brLabel(lastDayWithSale(currentMonthYm()))}`)
@@ -209,15 +285,65 @@ export function Produtos() {
           </p>
         </div>
         {isAdmin && (
-          <Button onClick={() => setSyncOpen(true)} disabled={syncing}>
-            <RefreshCw
-              className={cn('mr-2 h-4 w-4', syncing && 'animate-spin')}
-              aria-hidden="true"
-            />
-            Sincronizar produtos
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setSyncOpen(true)} disabled={syncing}>
+              <RefreshCw
+                className={cn('mr-2 h-4 w-4', syncing && 'animate-spin')}
+                aria-hidden="true"
+              />
+              Sincronizar produtos
+            </Button>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden="true" />
+              Importar categorias (XLSX)
+            </Button>
+            <Button variant="outline" onClick={() => setApplyOpen(true)} disabled={applying}>
+              {applying ? (
+                <>
+                  <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  Aplicando…
+                </>
+              ) : (
+                'Aplicar categorias (Novembro/26)'
+              )}
+            </Button>
+          </div>
         )}
       </div>
+
+      {isAdmin && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Categorias (mapeamento Saipos)</CardTitle>
+            <CardDescription>
+              Mapeamento lido em runtime do banco (collection product_category_map), alimentado pela
+              planilha XLSX importada.{' '}
+              {mapLoading ? 'Carregando…' : `${categoryMap.length} grupo(s) mapeado(s) no total.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {categoryMap.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum mapeamento importado ainda. Use "Importar categorias (XLSX)" para enviar a
+                planilha — o sync e a recategorização passam a usar o mapeamento automaticamente.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {categoryMap.map((m) => (
+                  <span
+                    key={m.id}
+                    className="inline-flex items-center rounded-full border bg-muted/40 px-2.5 py-0.5 text-xs"
+                  >
+                    <span className="font-medium">{m.grupo_saipos}</span>
+                    <span className="mx-1 text-muted-foreground">→</span>
+                    <span className="text-muted-foreground">{m.categoria}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -537,6 +663,66 @@ export function Produtos() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isAdmin && (
+        <>
+          <ImportCategoriesDialog
+            open={importOpen}
+            onOpenChange={setImportOpen}
+            onImported={() => reload()}
+          />
+
+          <Dialog open={applyOpen} onOpenChange={(o) => !applying && setApplyOpen(o)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Aplicar categorias</DialogTitle>
+                <DialogDescription>
+                  Reprocessa SOMENTE os registros do período informado usando o mapeamento atual. Os
+                  demais meses não são alterados. Registros antigos sem grupo de origem são
+                  re-sincronizados da Saipos antes de aplicar (com pausas/retry contra 429).
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex flex-col gap-4 py-2 sm:flex-row sm:items-end">
+                <div className="space-y-1.5">
+                  <Label htmlFor="apply-from">De</Label>
+                  <Input
+                    id="apply-from"
+                    type="date"
+                    value={applyFrom}
+                    onChange={(e) => setApplyFrom(e.target.value)}
+                    className="w-[180px]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="apply-to">Até</Label>
+                  <Input
+                    id="apply-to"
+                    type="date"
+                    value={applyTo}
+                    onChange={(e) => setApplyTo(e.target.value)}
+                    className="w-[180px]"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setApplyOpen(false)} disabled={applying}>
+                  Cancelar
+                </Button>
+                <Button onClick={handleApplyCategories} disabled={applying || mapLoading}>
+                  {applying ? (
+                    <>
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      Aplicando…
+                    </>
+                  ) : (
+                    'Aplicar'
+                  )}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </div>
   )
 }
