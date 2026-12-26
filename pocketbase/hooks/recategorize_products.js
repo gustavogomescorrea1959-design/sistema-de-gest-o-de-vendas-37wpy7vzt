@@ -263,6 +263,9 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
     return s === '1' || s === 'Y' || s === 'S' || s === 'SIM' || s === 'TRUE' || s === 'YES'
   }
 
+  // Fonte real do grupo (confirmada por diagnóstico): aninhado em
+  // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
+  // vêm vazios. Primeira choice não vazia vence; campos diretos como fallback.
   function extractSourceGroup(item) {
     var candidates = [
       'desc_group',
@@ -281,6 +284,13 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
       if (v == null || typeof v === 'object') continue
       var s = String(v).trim()
       if (s) return s
+    }
+    var choices = item && Array.isArray(item.choices) ? item.choices : []
+    for (var c = 0; c < choices.length; c++) {
+      var ch = choices[c]
+      if (!ch || typeof ch !== 'object') continue
+      var gc = String(ch.desc_sale_item_choice || '').trim()
+      if (gc) return gc
     }
     return ''
   }
@@ -647,7 +657,8 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
 })
 
 // ===========================================================================
-// CRON TEMPORÁRIO (re-sync nov/2026) — REMOVE-SE: roda a cada minuto até
+// CRON TEMPORÁRIO (re-sync nov/2026 com extração de grupo em
+// items[].choices[].desc_sale_item_choice) — REMOVE-SE: roda a cada minuto até
 // completar; guarda "done" na collection settings para não repetir.
 // ===========================================================================
 cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
@@ -655,10 +666,43 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
     const logger = $app.logger()
     let doneFlag = null
     try {
-      const doneRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_done')
+      const doneRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_v2_done')
       if (doneRec) doneFlag = doneRec.getString('value')
     } catch (_) {}
     if (doneFlag === '1') return
+
+    // Lock anti-sobreposição: ticks do cron podem se cruzar enquanto a
+    // execução (vários minutos) está em andamento, o que duplicaria gravações.
+    let lockRec = null
+    try {
+      lockRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_v2_lock')
+    } catch (_) {}
+    if (lockRec && String(lockRec.getString('value') || '') === '1') {
+      let updatedStr = ''
+      try {
+        updatedStr = lockRec.getDateTime('updated').string()
+      } catch (_) {}
+      const staleThreshold = new Date(Date.now() - 10 * 60000).toISOString().replace('T', ' ')
+      if (updatedStr && updatedStr > staleThreshold) return // execução em andamento
+    }
+    try {
+      if (lockRec) {
+        lockRec.set('value', '1')
+        $app.save(lockRec)
+      } else {
+        const lockCol = $app.findCollectionByNameOrId('settings')
+        const lockNew = new Record(lockCol)
+        lockNew.set('key', 'backfill_nov2026_v2_lock')
+        lockNew.set('value', '1')
+        $app.save(lockNew)
+      }
+    } catch (lockErr) {
+      logger.warn(
+        'One-shot: falha ao gravar lock: ' +
+          (lockErr && lockErr.message ? String(lockErr.message) : String(lockErr)),
+      )
+    }
+
     logger.info('One-shot: iniciando re-sync completo de novembro/2026 + aplicação de categorias')
 
     // Mapeamento
@@ -813,6 +857,9 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
       return s === '1' || s === 'Y' || s === 'S' || s === 'SIM' || s === 'TRUE' || s === 'YES'
     }
 
+    // Fonte real do grupo (confirmada por diagnóstico): aninhado em
+    // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
+    // vêm vazios. Primeira choice não vazia vence; campos diretos como fallback.
     function extractSourceGroup(item) {
       var candidates = [
         'desc_group',
@@ -831,6 +878,13 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
+      }
+      var choices = item && Array.isArray(item.choices) ? item.choices : []
+      for (var c = 0; c < choices.length; c++) {
+        var ch = choices[c]
+        if (!ch || typeof ch !== 'object') continue
+        var gc = String(ch.desc_sale_item_choice || '').trim()
+        if (gc) return gc
       }
       return ''
     }
@@ -1158,7 +1212,7 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
     try {
       let doneRec = null
       try {
-        doneRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_done')
+        doneRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_v2_done')
       } catch (_) {}
       if (doneRec) {
         doneRec.set('value', '1')
@@ -1170,7 +1224,15 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
         doneNew.set('value', '1')
         $app.save(doneNew)
       }
-      logger.info('One-shot: flag backfill_nov2026_done gravada')
+      logger.info('One-shot: flag backfill_nov2026_v2_done gravada')
+      // Libera o lock anti-sobreposição.
+      try {
+        const relRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_v2_lock')
+        if (relRec) {
+          relRec.set('value', '0')
+          $app.save(relRec)
+        }
+      } catch (_) {}
     } catch (flagErr) {
       logger.warn(
         'One-shot: falha ao gravar flag done: ' +

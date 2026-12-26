@@ -312,7 +312,11 @@ routerAdd(
         .replace(/\s+/g, ' ')
     }
 
-    // Nome original do grupo/categoria que o Saipos informa para o item
+    // Nome original do grupo/categoria que o Saipos informa para o item.
+    // Fonte real (confirmada por diagnóstico): o grupo vem ANINHADO em
+    // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
+    // vêm vazios. Prioridade: primeira choice não vazia; depois fallback para
+    // campos diretos.
     function extractSourceGroup(item) {
       var candidates = [
         'desc_group',
@@ -331,6 +335,14 @@ routerAdd(
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
+      }
+      // Grupo aninhado em choices (layout-definicoes-itens-venda)
+      var choices = item && Array.isArray(item.choices) ? item.choices : []
+      for (var c = 0; c < choices.length; c++) {
+        var ch = choices[c]
+        if (!ch || typeof ch !== 'object') continue
+        var gc = String(ch.desc_sale_item_choice || '').trim()
+        if (gc) return gc
       }
       return ''
     }
@@ -1125,6 +1137,8 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         .replace(/\s+/g, ' ')
     }
 
+    // Fonte real do grupo (confirmada por diagnóstico): aninhado em
+    // sale.items[].choices[].desc_sale_item_choice; campos diretos como fallback.
     function extractSourceGroup(item) {
       var candidates = [
         'desc_group',
@@ -1143,6 +1157,13 @@ cronAdd('saipos_products_daily_sync', '0 10 * * *', () => {
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
+      }
+      var choices = item && Array.isArray(item.choices) ? item.choices : []
+      for (var c = 0; c < choices.length; c++) {
+        var ch = choices[c]
+        if (!ch || typeof ch !== 'object') continue
+        var gc = String(ch.desc_sale_item_choice || '').trim()
+        if (gc) return gc
       }
       return ''
     }
