@@ -112,6 +112,149 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
     })
   }
 
+  // Categorias oficiais (aceitas mesmo sem entrada na planilha, pois são o
+  // próprio valor final do mapeamento).
+  var OFFICIAL_CATS = {
+    refeições: 'Refeições',
+    lanches: 'Lanches',
+    congelados: 'Congelados',
+    bebidas: 'Bebidas',
+    sobremesas: 'Sobremesas',
+    combos: 'Combos',
+  }
+
+  // --- Cardápio: fonte DEFINITIVA do grupo do item ---
+  // O array choices[] do sales_item lista COMPLEMENTOS/opções ("Arroz
+  // Integral", "FF1", "Não Quero") e NÃO o grupo. O grupo real vem do
+  // cardápio: categoria cadastrada para o id_store_item do item vendido.
+  function extractMenuRows(json) {
+    if (Array.isArray(json)) return { rows: json }
+    if (!json || typeof json !== 'object') return { rows: [] }
+    var link = json.link || json.url || json.arquivo || json.file || json.download || ''
+    if (typeof link === 'string' && link.indexOf('http') === 0) return { link: link }
+    var cands = [
+      json.data && json.data.data,
+      json.data && json.data.results,
+      json.data,
+      json.items,
+      json.results,
+      json.rows,
+      json.menu,
+      json.catalog,
+      json.cardapio,
+      json['cardápio'],
+    ]
+    for (var i = 0; i < cands.length; i++) {
+      if (Array.isArray(cands[i])) return { rows: cands[i] }
+    }
+    return { rows: [] }
+  }
+
+  function mapMenuRows(rows) {
+    var byId = {}
+    var mapped = 0
+    for (var i = 0; i < rows.length; i++) {
+      var rw = rows[i]
+      if (!rw || typeof rw !== 'object') continue
+      var idsi =
+        rw.id_store_item != null
+          ? String(rw.id_store_item)
+          : rw.id_item != null
+            ? String(rw.id_item)
+            : ''
+      if (!idsi) continue
+      var cat = String(
+        rw.categoria ||
+          rw.desc_category ||
+          rw.category ||
+          rw.desc_grupo ||
+          rw.grupo ||
+          rw.group ||
+          '',
+      ).trim()
+      if (!cat) continue
+      if (!byId[idsi]) {
+        byId[idsi] = cat
+        mapped++
+      }
+    }
+    return { byId: byId, mapped: mapped }
+  }
+
+  function buildMenuCatalog(tok, logger) {
+    var log = []
+    var byId = {}
+    var urls = [
+      'https://order-api.saipos.com/v2/catalog',
+      'https://data.saipos.io/v1/store_items?p_limit=5000&p_offset=0',
+      'https://data.saipos.io/v1/store_item?p_limit=5000&p_offset=0',
+      'https://data.saipos.io/v1/products?p_limit=5000&p_offset=0',
+    ]
+    for (var u = 0; u < urls.length; u++) {
+      var resp = null
+      try {
+        resp = $http.send({
+          url: urls[u],
+          method: 'GET',
+          headers: { accept: 'application/json', Authorization: 'Bearer ' + tok },
+          timeout: 90,
+        })
+      } catch (mErr) {
+        log.push(urls[u] + ' => ERRO ' + (mErr && mErr.message ? mErr.message : String(mErr)))
+        continue
+      }
+      if (resp.statusCode !== 200) {
+        log.push(urls[u] + ' => HTTP ' + resp.statusCode)
+        continue
+      }
+      var body = resp.json
+      if (typeof body === 'string') {
+        try {
+          body = JSON.parse(body)
+        } catch (_) {
+          body = null
+        }
+      }
+      var ex = extractMenuRows(body)
+      if (ex.link) {
+        try {
+          var r2 = $http.send({
+            url: ex.link,
+            method: 'GET',
+            headers: { accept: 'application/json' },
+            timeout: 120,
+          })
+          var b2 = r2.json
+          if (typeof b2 === 'string') {
+            try {
+              b2 = JSON.parse(b2)
+            } catch (_) {
+              b2 = null
+            }
+          }
+          ex = extractMenuRows(b2)
+        } catch (lErr) {
+          log.push(
+            'download cardápio => ERRO ' + (lErr && lErr.message ? lErr.message : String(lErr)),
+          )
+          continue
+        }
+      }
+      var mr = mapMenuRows(ex.rows || [])
+      log.push(
+        urls[u] + ' => HTTP 200, linhas=' + (ex.rows || []).length + ', mapeados=' + mr.mapped,
+      )
+      if (mr.mapped > 0) {
+        byId = mr.byId
+        break
+      }
+    }
+    if (logger) {
+      for (var li = 0; li < log.length; li++) logger.info('Cardápio: ' + log[li])
+    }
+    return byId
+  }
+
   // --- Helpers de data ---
   const pad2 = (n) => {
     n = String(n)
@@ -1222,7 +1365,7 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
       } else {
         const settingsCol = $app.findCollectionByNameOrId('settings')
         const doneNew = new Record(settingsCol)
-        doneNew.set('key', 'backfill_nov2026_done')
+        doneNew.set('key', 'backfill_nov2026_v2_done')
         doneNew.set('value', '1')
         $app.save(doneNew)
       }
