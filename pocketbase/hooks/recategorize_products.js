@@ -800,21 +800,9 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
   })
 })
 
-// ===========================================================================
-// CRON TEMPORÁRIO (re-sync nov/2026 com extração de grupo em
-// items[].choices[].desc_sale_item_choice) — REMOVE-SE: roda a cada minuto até
-// completar; guarda "done" na collection settings para não repetir.
-// ===========================================================================
-cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
-  try {
-    const logger = $app.logger()
-    let doneFlag = null
-    try {
-      const doneRec = $app.findFirstRecordByData('settings', 'key', 'backfill_nov2026_v2_done')
-      if (doneRec) doneFlag = doneRec.getString('value')
-    } catch (_) {}
-    if (doneFlag === '1') return
-
+// (nenhum cron temporário: o backfill de nov/2026 roda via hook de diagnóstico
+//  dedicado, removido ao final da rodada)
+/*
     // Lock anti-sobreposição: ticks do cron podem se cruzar enquanto a
     // execução (vários minutos) está em andamento, o que duplicaria gravações.
     let lockRec = null
@@ -1001,36 +989,9 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
       return s === '1' || s === 'Y' || s === 'S' || s === 'SIM' || s === 'TRUE' || s === 'YES'
     }
 
-    // Fonte real do grupo (confirmada por diagnóstico): aninhado em
-    // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
-    // vêm vazios. PRIORIDADE: primeira choice não vazia; campos diretos só como
-    // fallback (podem conter lixo como "Não quero salada", "FP2" etc.).
+    // Grupo NUNCA vem de choices[] (complementos): vem do catálogo/cardápio,
+    // via id_store_item; fallback por nome do produto.
     function extractSourceGroup(item) {
-      var choices = item && Array.isArray(item.choices) ? item.choices : []
-      for (var c = 0; c < choices.length; c++) {
-        var ch = choices[c]
-        if (!ch || typeof ch !== 'object') continue
-        var gc = String(ch.desc_sale_item_choice || '').trim()
-        if (gc) return gc
-      }
-      var candidates = [
-        'desc_group',
-        'desc_grupo',
-        'grupo',
-        'group',
-        'desc_product_group',
-        'group_name',
-        'desc_category',
-        'categoria',
-        'category',
-        'category_name',
-      ]
-      for (var i = 0; i < candidates.length; i++) {
-        var v = item[candidates[i]]
-        if (v == null || typeof v === 'object') continue
-        var s = String(v).trim()
-        if (s) return s
-      }
       return ''
     }
 
@@ -1393,3 +1354,4 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
       )
   }
 })
+*/
