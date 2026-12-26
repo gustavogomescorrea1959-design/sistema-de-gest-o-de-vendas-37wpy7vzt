@@ -12,7 +12,11 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { parseCategoryXlsx } from '@/lib/category-xlsx'
-import { upsertCategoryMapEntry, type CategoryMapEntry } from '@/services/product-category-map'
+import {
+  upsertCategoryMapEntry,
+  fetchCategoryMap,
+  type CategoryMapEntry,
+} from '@/services/product-category-map'
 
 interface ImportCategoriesDialogProps {
   open: boolean
@@ -25,6 +29,9 @@ interface ImportSummary {
   updated: number
   skipped: number
   semCategoria: string[]
+  failed: number
+  failures: string[]
+  dbCount: number
 }
 
 export function ImportCategoriesDialog({
@@ -65,19 +72,57 @@ export function ImportCategoriesDialog({
     try {
       const parsed = await parseCategoryXlsx(file)
       const semCategoria: string[] = []
+      const failures: string[] = []
       let created = 0
       let updated = 0
+      let persisted = 0
       for (const row of parsed.rows) {
-        const result = await upsertCategoryMapEntry(row.categoria, row.grupo_saipos)
-        if (result === 'created') created++
-        else updated++
+        try {
+          const result = await upsertCategoryMapEntry(row.categoria, row.grupo_saipos)
+          if (result === 'created') created++
+          else updated++
+          persisted++
+        } catch (rowErr) {
+          failures.push(
+            `Linha ${row.row} (grupo "${row.grupo_saipos}"): ${
+              rowErr instanceof Error ? rowErr.message : 'erro desconhecido'
+            }`,
+          )
+        }
         if (row.categoria === 'Sem categoria') semCategoria.push(row.grupo_saipos)
       }
+
+      // Nunca mostrar "sucesso" com zero mapeamentos gravados: qualquer
+      // falha (ou arquivo sem pares válidos) é um erro explícito na UI.
+      if (persisted === 0) {
+        setError(
+          failures.length > 0
+            ? `Nenhum mapeamento foi gravado no banco.\n${failures.slice(0, 5).join('\n')}${
+                failures.length > 5 ? `\n… e mais ${failures.length - 5} erro(s).` : ''
+              }`
+            : 'Nenhum mapeamento foi gravado no banco. Verifique se a planilha tem a coluna A (categorias) e a coluna B (grupos do Saipos) preenchidas.',
+        )
+        return
+      }
+
+      // Confirma no SERVIDOR que as linhas really chegaram ao banco — evita
+      // "sucesso" mostrado na UI quando o banco continua vazio.
+      let dbCount = persisted
+      try {
+        const serverRows = await fetchCategoryMap()
+        dbCount = serverRows.length
+      } catch (_) {
+        // leitura falhou → mantém a contagem local, não bloqueia o resumo
+      }
+
       setSummary({
         created,
         updated,
         skipped: parsed.skipped,
         semCategoria,
+        failed: failures.length,
+        failures: failures.slice(0, 5),
+        dbCount,
       })
       onImported()
     } catch (err) {
@@ -105,19 +150,42 @@ export function ImportCategoriesDialog({
         {error && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>
+              <span className="whitespace-pre-line">{error}</span>
+            </AlertDescription>
           </Alert>
         )}
 
         {summary && (
-          <Alert className="border-green-500 bg-green-50 text-green-800">
-            <CheckCircle2 className="h-4 w-4" />
+          <Alert
+            className={
+              summary.failed > 0
+                ? 'border-amber-500 bg-amber-50 text-amber-900'
+                : 'border-green-500 bg-green-50 text-green-800'
+            }
+          >
+            {summary.failed > 0 ? (
+              <AlertCircle className="h-4 w-4" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
             <AlertDescription>
-              Importação concluída: {summary.created} novo(s) mapeamento(s), {summary.updated}{' '}
-              atualizado(s)
-              {summary.skipped > 0 ? `, ${summary.skipped} linha(s) em branco ignorada(s)` : ''}.
-              {summary.semCategoria.length > 0 && (
-                <> Sem categoria: {summary.semCategoria.join(', ')}.</>
+              <p>
+                {summary.failed > 0
+                  ? `Importação PARCIAL: ${summary.created} novo(s) mapeamento(s), ${summary.updated} atualizado(s), ${summary.failed} FALHARAM (não gravados no banco).`
+                  : `Importação concluída: ${summary.created} novo(s) mapeamento(s), ${summary.updated} atualizado(s)`}
+                {summary.skipped > 0 ? `, ${summary.skipped} linha(s) em branco ignorada(s)` : ''}
+                {summary.semCategoria.length > 0
+                  ? `. Sem categoria: ${summary.semCategoria.join(', ')}.`
+                  : ''}
+                <strong>
+                  {` Confirmado no banco: ${summary.dbCount} mapeamento(s) em product_category_map.`}
+                </strong>
+              </p>
+              {summary.failures.length > 0 && (
+                <p className="mt-1 whitespace-pre-line">
+                  {'Falhas:\n' + summary.failures.join('\n')}
+                </p>
               )}
             </AlertDescription>
           </Alert>

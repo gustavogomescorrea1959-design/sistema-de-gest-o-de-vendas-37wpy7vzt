@@ -30,9 +30,24 @@ function normalizeHeader(s: unknown): string {
     .toLowerCase()
 }
 
+/** Colapsa espaços múltiplos e corta bordas (grupos do Saipos têm 1 espaço simples). */
+function normalizeCell(s: unknown): string {
+  return String(s ?? '')
+    .replace(/\u00a0/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
 export async function parseCategoryXlsx(file: File): Promise<ParsedCategoryFile> {
   const buf = await file.arrayBuffer()
-  const wb = XLSX.read(buf, { type: 'array' })
+  let wb: XLSX.WorkBook
+  try {
+    wb = XLSX.read(buf, { type: 'array' })
+  } catch {
+    throw new Error(
+      'Não foi possível ler o arquivo. Confirme que é uma planilha .xlsx válida do Excel.',
+    )
+  }
   const sheetName = wb.SheetNames[0]
   if (!sheetName) throw new Error('A planilha está vazia.')
   const sheet = wb.Sheets[sheetName]
@@ -44,12 +59,12 @@ export async function parseCategoryXlsx(file: File): Promise<ParsedCategoryFile>
     defval: '',
     raw: false,
   }) as unknown[][]
-  if (matrix.length < 2) {
-    throw new Error('A planilha precisa de ao menos uma linha de cabeçalho e uma de dados.')
+  if (matrix.length < 1) {
+    throw new Error('A planilha está vazia.')
   }
 
-  // Detecta a coluna de categoria e a de grupo pelas células do cabeçalho
-  // (linha 1); cai para A/B quando os títulos variarem.
+  // Detecta a coluna de categoria e a de grupo pelas células do cabeçalho;
+  // cai para A/B quando os títulos variarem.
   let catCol = 0
   let grpCol = 1
   const header = matrix[0].map(normalizeHeader)
@@ -57,19 +72,23 @@ export async function parseCategoryXlsx(file: File): Promise<ParsedCategoryFile>
   const grpIdx = header.findIndex(
     (h) => h.includes('saipos') || h.includes('todos os produtos') || h.includes('classificad'),
   )
-  if (catIdx >= 0 && grpIdx >= 0 && catIdx !== grpIdx) {
+  const hasHeader = catIdx >= 0 && grpIdx >= 0 && catIdx !== grpIdx
+  if (hasHeader) {
     catCol = catIdx
     grpCol = grpIdx
   }
+
+  // Sem linha de cabeçalho reconhecível → a linha 1 já é dado (não pule-a).
+  const firstDataRow = hasHeader ? 1 : 0
 
   const rows: ParsedCategoryRow[] = []
   let skipped = 0
   let current = ''
 
-  for (let i = 1; i < matrix.length; i++) {
+  for (let i = firstDataRow; i < matrix.length; i++) {
     const line = matrix[i] || []
-    const rawCat = String(line[catCol] ?? '').trim()
-    const rawGrp = String(line[grpCol] ?? '').trim()
+    const rawCat = normalizeCell(line[catCol])
+    const rawGrp = normalizeCell(line[grpCol])
     if (rawCat) current = rawCat
     if (!rawGrp) {
       if (!rawCat) skipped++
