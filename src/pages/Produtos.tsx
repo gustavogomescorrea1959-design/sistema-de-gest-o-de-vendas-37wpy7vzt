@@ -201,11 +201,13 @@ export function Produtos() {
       if (res.ok) {
         toast({
           title: 'Categorias aplicadas',
-          description: `${res.updatedTotal} registro(s) atualizado(s) de ${brLabel(res.startDate || applyFrom)} a ${brLabel(res.endDate || applyTo)}.${
-            res.resyncedDays ? ` ${res.resyncedDays} dia(s) re-sincronizado(s) da Saipos.` : ''
+          description: `${res.updatedTotal} registro(s) categorizado(s) de ${brLabel(res.startDate || applyFrom)} a ${brLabel(res.endDate || applyTo)}. ${
+            res.syncedDays != null
+              ? `${res.syncedDays} dia(s) re-sincronizado(s) da Saipos (${res.totalItemsFetched ?? 0} itens; ${res.inserted ?? 0} novos, ${res.updated ?? 0} atualizados).`
+              : ''
           }${
             res.unmappedGroups && res.unmappedGroups.length > 0
-              ? ` Sem mapeamento: ${res.unmappedGroups.join(', ')}.`
+              ? ` Grupos sem mapeamento: ${res.unmappedGroups.join(', ')}.`
               : ''
           }`,
         })
@@ -679,9 +681,10 @@ export function Produtos() {
               <DialogHeader>
                 <DialogTitle>Aplicar categorias</DialogTitle>
                 <DialogDescription>
-                  Reprocessa SOMENTE os registros do período informado usando o mapeamento atual. Os
-                  demais meses não são alterados. Registros antigos sem grupo de origem são
-                  re-sincronizados da Saipos antes de aplicar (com pausas/retry contra 429).
+                  Reprocessa os registros do período informado usando o mapeamento atual. Os demais
+                  meses não são alterados. O período INTEIRO é re-sincronizado da Saipos antes de
+                  aplicar (uma chamada por dia, com pausas/retry contra 429) — mesmo que ainda não
+                  haja dados no banco. Pode levar alguns minutos.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-4 py-2 sm:flex-row sm:items-end">

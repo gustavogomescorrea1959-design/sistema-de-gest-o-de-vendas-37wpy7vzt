@@ -10,14 +10,24 @@ export interface RecategorizeResult {
   ok: boolean
   startDate?: string
   endDate?: string
+  syncedDays?: number
+  failedDays?: number
+  totalItemsFetched?: number
+  inserted?: number
+  updated?: number
+  saveErrors?: number
   recordsProcessed?: number
-  updatedDirect?: number
-  resyncedDays?: number
-  resyncErrors?: number
   updatedTotal?: number
+  stillNoCategory?: number
   unmappedGroups?: string[]
-  resyncMessages?: string[]
+  dayLog?: string[]
   error?: string
+  partial?: {
+    syncedDays: number
+    failedDays: number
+    inserted: number
+    updated: number
+  }
 }
 
 /** Lista o mapeamento atual categoria → grupo Saipos (lido em runtime do banco). */
