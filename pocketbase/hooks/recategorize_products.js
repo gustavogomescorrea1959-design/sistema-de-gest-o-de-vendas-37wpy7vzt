@@ -265,8 +265,16 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
 
   // Fonte real do grupo (confirmada por diagnóstico): aninhado em
   // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
-  // vêm vazios. Primeira choice não vazia vence; campos diretos como fallback.
+  // vêm vazios. PRIORIDADE: primeira choice não vazia; campos diretos só como
+  // fallback (podem conter lixo como "Não quero salada", "FP2" etc.).
   function extractSourceGroup(item) {
+    var choices = item && Array.isArray(item.choices) ? item.choices : []
+    for (var c = 0; c < choices.length; c++) {
+      var ch = choices[c]
+      if (!ch || typeof ch !== 'object') continue
+      var gc = String(ch.desc_sale_item_choice || '').trim()
+      if (gc) return gc
+    }
     var candidates = [
       'desc_group',
       'desc_grupo',
@@ -284,13 +292,6 @@ routerAdd('POST', '/backend/v1/recategorize-products', (e) => {
       if (v == null || typeof v === 'object') continue
       var s = String(v).trim()
       if (s) return s
-    }
-    var choices = item && Array.isArray(item.choices) ? item.choices : []
-    for (var c = 0; c < choices.length; c++) {
-      var ch = choices[c]
-      if (!ch || typeof ch !== 'object') continue
-      var gc = String(ch.desc_sale_item_choice || '').trim()
-      if (gc) return gc
     }
     return ''
   }
@@ -859,8 +860,16 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
 
     // Fonte real do grupo (confirmada por diagnóstico): aninhado em
     // sale.items[].choices[].desc_sale_item_choice — os campos diretos do item
-    // vêm vazios. Primeira choice não vazia vence; campos diretos como fallback.
+    // vêm vazios. PRIORIDADE: primeira choice não vazia; campos diretos só como
+    // fallback (podem conter lixo como "Não quero salada", "FP2" etc.).
     function extractSourceGroup(item) {
+      var choices = item && Array.isArray(item.choices) ? item.choices : []
+      for (var c = 0; c < choices.length; c++) {
+        var ch = choices[c]
+        if (!ch || typeof ch !== 'object') continue
+        var gc = String(ch.desc_sale_item_choice || '').trim()
+        if (gc) return gc
+      }
       var candidates = [
         'desc_group',
         'desc_grupo',
@@ -878,13 +887,6 @@ cronAdd('recategorize_one_shot_backfill', '* * * * *', () => {
         if (v == null || typeof v === 'object') continue
         var s = String(v).trim()
         if (s) return s
-      }
-      var choices = item && Array.isArray(item.choices) ? item.choices : []
-      for (var c = 0; c < choices.length; c++) {
-        var ch = choices[c]
-        if (!ch || typeof ch !== 'object') continue
-        var gc = String(ch.desc_sale_item_choice || '').trim()
-        if (gc) return gc
       }
       return ''
     }
