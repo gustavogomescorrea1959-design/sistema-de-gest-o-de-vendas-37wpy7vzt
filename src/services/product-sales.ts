@@ -42,6 +42,7 @@ export const PRODUCT_CATEGORIES = [
   'Congelados',
   'Bebidas',
   'Sobremesas',
+  'Combos',
   'Sem categoria',
 ] as const
 

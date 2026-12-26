@@ -141,9 +141,10 @@ export function ImportCategoriesDialog({
             Importar categorias (XLSX)
           </DialogTitle>
           <DialogDescription>
-            Selecione a planilha com as colunas "Categorias" (coluna A, preenchida só na primeira
-            linha de cada bloco) e "Classificados pelo Saipos" (coluna B). Cada grupo do Saipos será
-            vinculado à categoria do bloco correspondente.
+            Selecione a planilha de orientação de categorias. Ela deve ter a coluna "Categoria no
+            Saipos" (grupos/produtos do Saipos) e a coluna "Categoria a ser Classificado"
+            (Refeições, Lanches, Congelados, Bebidas, Sobremesas ou Combos). Cada grupo do Saipos
+            será vinculado à categoria indicada.
           </DialogDescription>
         </DialogHeader>
 
